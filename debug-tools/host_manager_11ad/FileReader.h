@@ -62,7 +62,7 @@ private:
 
     const std::string m_FileName;        // File name - cached for tracing
     FILE* m_pFile;                       // File Handler - open for read
-    size_t m_FileSize;                   // File Size
+    size_t m_FileSize;                   // File Size in bytes
     size_t m_ReadTillNow;                // Bytes read till now
     bool m_IsCompleted;                  // Set to true when OEF is reached
     bool m_IsError;                      // Error flag
