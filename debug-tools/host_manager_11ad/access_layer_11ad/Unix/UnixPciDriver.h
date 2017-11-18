@@ -27,19 +27,17 @@
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#ifndef _11AD_PCI_UNIX_DRIVER_API_H_
-#define _11AD_PCI_UNIX_DRIVER_API_H_
+#ifndef _11AD_PCI_UNIX_PCI_DRIVER_H_
+#define _11AD_PCI_UNIX_PCI_DRIVER_H_
 
 
 #ifndef _WINDOWS
 
 #include "DriverAPI.h"
 
-#define DEBUG_FS_MAX_PATH_LENGTH 1024
-
 using namespace std;
 
-class UnixDriverAPI : public DriverAPI
+class UnixPciDriver : public DriverAPI
 {
     typedef struct
     {
@@ -52,15 +50,15 @@ class UnixDriverAPI : public DriverAPI
         DWORD outBufSize;
     } IoctlHeader;
 
-    #define IOCTL_FLAG_SET 0x1
-    #define IOCTL_FLAG_GET 0x2
+#define IOCTL_FLAG_SET 0x1
+#define IOCTL_FLAG_GET 0x2
 
-    #define EP_OPERATION_READ 0
-    #define EP_OPERATION_WRITE 1
-    #define WIL_IOCTL_MEMIO (SIOCDEVPRIVATE + 2)
-    #define WIL_IOCTL_MEMIO_BLOCK (SIOCDEVPRIVATE + 3)
+#define EP_OPERATION_READ 0
+#define EP_OPERATION_WRITE 1
+#define WIL_IOCTL_MEMIO (SIOCDEVPRIVATE + 2)
+#define WIL_IOCTL_MEMIO_BLOCK (SIOCDEVPRIVATE + 3)
 
-    #define INVALID_FD -1
+#define INVALID_FD -1
 
     static __INLINE BYTE *
         IoctlDataIn(IoctlHeader *h)
@@ -80,35 +78,35 @@ class UnixDriverAPI : public DriverAPI
         uint32_t val;
     } IoctlIO;
 
-    typedef	struct {
+    typedef    struct {
         uint32_t op;
-		uint32_t addr; /* should be 32-bit aligned */
-		uint32_t size; /* represents the size in bytes. should be multiple of 4 */
-		void* buf; /* block address */
-	} IoctlIOBlock;
+        uint32_t addr; /* should be 32-bit aligned */
+        uint32_t size; /* represents the size in bytes. should be multiple of 4 */
+        void* buf; /* block address */
+    } IoctlIOBlock;
 
 public:
-    UnixDriverAPI(string interfaceName) : DriverAPI(interfaceName)
+    explicit UnixPciDriver(string interfaceName) : DriverAPI(interfaceName)
     {
-        m_initialized = false;
     }
-    ~UnixDriverAPI();
+
+    ~UnixPciDriver();
 
     // Base access functions (to be implemented by specific device)
     bool Read(DWORD address, DWORD& value);
+    bool ReadBlock(DWORD address, DWORD blockSize, vector<DWORD>& values);
     bool ReadBlock(DWORD addr, DWORD blockSize, char *arrBlock); // blockSize is the size in bytes
     bool Write(DWORD address, DWORD value);
-    bool WriteBlock(DWORD addr, DWORD blockSize, const char *arrBlock);
-
-    bool IsOpened(void);
+    bool WriteBlock(DWORD addr, vector<DWORD> values);
+    bool WriteBlock(DWORD address, DWORD blockSize, const char *valuesToWrite);
 
     bool Open();
     bool ReOpen();
-    bool InternalOpen();
+
     bool DriverControl(uint32_t Id,
-        const void *inBuf, uint32_t inBufSize,
-        void *outBuf, uint32_t outBufSize);
-    DWORD DebugFS(char *FileName, void *dataBuf, DWORD dataBufLen, DWORD DebugFSFlags);
+                       const void *inBuf, uint32_t inBufSize,
+                       void *outBuf, uint32_t outBufSize);
+//    DWORD DebugFS(char *FileName, void *dataBuf, DWORD dataBufLen, DWORD DebugFSFlags);
 
     bool AllocPmc(unsigned descSize, unsigned descNum, std::string& outMessage);
     bool DeallocPmc(std::string& outMessage);
@@ -125,19 +123,22 @@ public:
     static set<string> Enumerate();
 
 private:
+
     bool InternalIoctl(void *dataBuf, DWORD dataBufLen, DWORD ioctlFlags);
     bool SendRWIoctl(IoctlIO & io, int fd, const char* interfaceName);
     bool SendRWBIoctl(IoctlIOBlock & io, int fd, const char* interfaceName);
     bool ValidateInterface();
+    bool IsValidInternal();
     bool SetDebugFsPath();
+    static string NameDevice(string interfaceName);
 
-    bool m_initialized;
+    bool m_initialized = false;
 
-    int m_fileDescriptor;
+    int m_fileDescriptor = -1;
 
     string m_debugFsPath;
 };
 
 #endif // ifndef _WINDOWS
 
-#endif //_11AD_PCI_UNIX_DRIVER_API_H_
+#endif //_11AD_PCI_UNIX_PCI_DRIVER_H_

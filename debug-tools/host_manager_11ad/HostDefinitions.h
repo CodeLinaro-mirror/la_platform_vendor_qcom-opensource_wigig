@@ -30,10 +30,39 @@
 #ifndef _DEFINITIONS_H_
 #define _DEFINITIONS_H_
 
+#include <map>
 #include <string>
 #include <cstdint>
+#include <tuple>
 #include "Utils.h"
 
+// FW Defines
+#define MAX_RF_NUMBER 8
+
+
+#define FW_ASSERT_REG 0x91F020
+#define UCODE_ASSERT_REG 0x91F028
+#define FW_ASSOCIATION_REG 0x880A44
+#define FW_ASSOCIATED_VALUE 0x6
+#define MCS_REG 0x880A60
+#define DEVICE_TYPE_REG 0x880A8C
+#define FW_MODE_REG 0x880A34
+#define BOOT_LOADER_VERSION_REG 0x880A0C
+#define CHANNEL_REG 0x883020
+#define BOARDFILE_REG 0x880014
+
+#define UCODE_RX_ON_REG 0x9405BE
+#define BF_SEQ_REG 0x941374
+#define BF_TRIG_REG 0x941380
+#define NAV_REG 0x940490
+#define TX_GP_REG 0x880A58
+#define RX_GP_REG 0x880A5C
+
+#define RF_CONNECTED_REG 0x889488
+#define RF_ENABLED_REG 0x889488
+
+#define BASEBAND_TEMPERATURE_REG 0x91c808
+#define RF_TEMPERATURE_REG 0x91c80c
 
 // *************************************************************************************************
 /*
@@ -52,16 +81,39 @@ enum REPLY_TYPE
 /*
  * A response to the client, through the servers
  */
-typedef struct
+struct ResponseMessage
 {
+    ResponseMessage() :
+        type(REPLY_TYPE_NONE),
+        length(0U),
+        binaryMessage(nullptr),
+        inputBufSize(0U)
+    {}
+
     std::string message;
     REPLY_TYPE type;
-    unsigned int length;
+    size_t length;
     uint8_t* binaryMessage;
     vector<string> internalParsedMessage;
-    unsigned int inputBufSize;
-} ResponseMessage;
+    unsigned inputBufSize;
+};
 
+// *************************************************************************************************
+/* A response to the user in CLI mode
+*/
+struct Status
+{
+    Status() :
+        m_success(true),
+        m_message("") {}
+
+    Status(bool success, std::string message) :
+        m_success(success),
+        m_message(message) {}
+
+    bool m_success;
+    std::string m_message;
+};
 
 // *************************************************************************************************
 /*
@@ -75,75 +127,54 @@ enum ConnectionStatus
 
 // **************************** Events Structures and Enum Types **************************************
 /*
- * Define an event struct which would be sent as bytes in packed mode.
- * The concept is to send the smallest message we can as it being sent many times and to multiple clients.
+ * Define an event struct which would be sent as Json string.
  * NOTE that the __exactly__ same struct is defined in the side that gets this struct.
- * The structures sent in packed mode (by using "#pragma pack(push, 1)")
  */
 
-#pragma pack(push, 1) //following structures would be in packed mode
-
-enum HOST_EVENT_TYPE : uint8_t
+struct FwVersion
 {
-    VERSION_CHANGED,
-    CONNECTED_USERS_CHANGED,
-    DEVICES_LIST_CHANGED,
-    DEVICE_EVENT
+    DWORD m_major;
+    DWORD m_minor;
+    DWORD m_subMinor;
+    DWORD m_build;
+
+    FwVersion() :
+        m_major(0), m_minor(0), m_subMinor(0), m_build(0)
+    {}
+
+    bool operator==(const FwVersion& rhs) const
+    {
+        return std::tie(m_major, m_minor, m_subMinor, m_build) == std::tie(rhs.m_major, rhs.m_minor, rhs.m_subMinor, rhs.m_build);
+    }
 };
 
-struct HostEvent
+struct FwTimestamp
 {
-    HostEvent(HOST_EVENT_TYPE hostEventType) :
-        m_marker("TheUtopicHostManager11ad"),
-        m_currentTime(Utils::GetCurrentLocalTime()),
-        m_eventType(hostEventType)
-    { }
+    FwTimestamp() :
+        m_hour(0), m_min(0), m_sec(0), m_day(0), m_month(0), m_year(0)
+    {}
 
-    const string m_marker; // for stream synchronization in DmTools
-    string m_currentTime; // event's genaration time, in YYYY-MM-DD HH:mm:ss.<ms><ms><ms> format
-    HOST_EVENT_TYPE m_eventType; //Value size is uint8_t
-    uint32_t m_payloadSize;
-    uint8_t *payLoad; //The size of the payload (which is the raw data from the device) is given in "payloadSize"
+    DWORD m_hour;
+    DWORD m_min;
+    DWORD m_sec;
+    DWORD m_day;
+    DWORD m_month;
+    DWORD m_year;
+
+    bool operator==(const FwTimestamp& rhs) const
+    {
+        return std::tie(m_hour, m_min, m_sec, m_day, m_month, m_year) == std::tie(rhs.m_hour, rhs.m_min, rhs.m_sec, rhs.m_day, rhs.m_month, rhs.m_year);
+    }
 };
 
-//The type of the event coming from the device - as the device aware of it
-enum DEVICE_EVENT_TYPE : uint8_t
-{
-    WMI_EVENT,
-    LOG_EVENT,
-    POLLER_EVENT
-};
-
-typedef enum _DRIVER_MODE {
-	IOCTL_WBE_MODE,
-	IOCTL_WIFI_STA_MODE,
-	IOCTL_WIFI_SOFTAP_MODE,
-	IOCTL_CONCURRENT_MODE,    // This mode is for a full concurrent implementation  (not required mode switch between WBE/WIFI/SOFTAP)
-	IOCTL_SAFE_MODE,          // A safe mode required for driver for protected flows like upgrade and crash dump...
-} DRIVER_MODE;
-
-struct DeviceEvent : public HostEvent
-{
-    DeviceEvent(DEVICE_EVENT_TYPE deviceEventType) :
-        HostEvent(DEVICE_EVENT),
-        m_deviceEventType(deviceEventType)
-        {}
-
-    DEVICE_EVENT_TYPE m_deviceEventType; //This value size is uint8_t
-    uint16_t m_deviceNameSize; //This value would be sent with the package
-    uint8_t* m_deviceName; //The size of the device name is in "deviceNameSize"
-    uint32_t m_payloadSize;
-    uint8_t* m_payLoad; //The size of the payload (which is the raw data from the device) is given in "payloadSize"
-};
-
-
-//Example for another host event
-//typedef struct _DevicesChangedEvent : HostEvent
+//enum DRIVER_MODE
 //{
-//
-//} DevicesChangedEvent;
-
-#pragma pack(pop) //stop using packed mode
+//    IOCTL_WBE_MODE,
+//    IOCTL_WIFI_STA_MODE,
+//    IOCTL_WIFI_SOFTAP_MODE,
+//    IOCTL_CONCURRENT_MODE,    // This mode is for a full concurrent implementation  (not required mode switch between WBE/WIFI/SOFTAP)
+//    IOCTL_SAFE_MODE,          // A safe mode required for driver for protected flows like upgrade and crash dump...
+//};
 
 // *************************************************************************************************
 
@@ -174,5 +205,7 @@ enum ServerType
     stTcp,
     stUdp
 };
+
+const int SECOND_IN_MILLISECONDS = 1000;
 
 #endif // !_DEFINITIONS_H_

@@ -30,6 +30,7 @@
 
 #include "ArgumentsParser.h"
 #include "HostInfo.h"
+#include "Host.h"
 
 #include <cstdio>
 #include <vector>
@@ -39,7 +40,7 @@
 using namespace std;
 // *************************************************************************************************
 
-int ArgumentsParser::ParseAndHandleArguments(int argc, char * argv[], unsigned int &commandsTcpPort)
+bool ArgumentsParser::ParseAndHandleArguments(int argc, char * argv[], unsigned int &commandsTcpPort)
 {
 
     //do something with params
@@ -50,12 +51,23 @@ int ArgumentsParser::ParseAndHandleArguments(int argc, char * argv[], unsigned i
         m_arguments.push_back(string(argv[i]));
     }
     if (DoesArgumentExist("-v"))
-    { //Argument for the version of host_manager_11ad
-        printf("Host Manager 11ad v%s\n", HostInfo::GetVersion().c_str());
+    { //Argument for the version of host_manager_11ad.
+      // No need to run host manager
+        printf("Host Manager 11ad version: %s\n", HostInfo::GetVersion().c_str());
+        return false;
     }
     if (DoesArgumentExist("-p"))
     { //Argument for setting the port of the commands TCP port
 
+    }
+    if (DoesArgumentExist("-statusBar"))
+    { //Argument for setting the textual status bar display
+        printf("Showing Status Bar Periodically");
+        g_LogConfig.SetStatusBarPrinter(true);
+    }
+    if (DoesArgumentExist("-menu"))
+    { //Argument for showing host_manager menu
+        Host::GetHost().SetMenuDisplay(true);
     }
 
     unsigned val;
@@ -64,7 +76,7 @@ int ArgumentsParser::ParseAndHandleArguments(int argc, char * argv[], unsigned i
         g_LogConfig.SetMaxSeverity(val);
     }
 
-    return 0;
+    return true;
 }
 
 bool ArgumentsParser::DoesArgumentExist(string option)

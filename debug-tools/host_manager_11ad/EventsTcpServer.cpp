@@ -28,9 +28,10 @@
  */
 
 #include "EventsTcpServer.h"
+#include "Host.h"
 
 EventsTcpServer::EventsTcpServer(unsigned int eventsTcpPort)
-    :m_port(eventsTcpPort), m_pSocket(new NetworkInterfaces::NetworkInterface())
+    :m_port(eventsTcpPort), m_pSocket(new TcpNetworkInterfaces::NetworkInterface()), m_running(true)
 {
 }
 
@@ -42,16 +43,15 @@ void EventsTcpServer::Start()
 
     //Infinite loop because it has to wait for clients to connect to it forever, there's no reason to stop it
     //unless there is a problem.
-    while (true)
+    while (m_running)
     {
         try
         {
-            NetworkInterfaces::NetworkInterface newClient = m_pSocket->Accept();
+            TcpNetworkInterfaces::NetworkInterface newClient = m_pSocket->Accept();
             //LOG_INFO << "Adding a new client to the Events TCP Server: " << newClient.getPeerName() << endl;
             //using unique_lock promises that in case of exception the mutex is unlocked:
-            unique_lock<mutex> clientsVectorLock(clientsVectorMutex);
-            clientsVector.push_back(newClient);
-            clientsVectorLock.unlock();
+            lock_guard<mutex> clientsVectorLock(m_clientsVectorMutex);
+            m_clientsVector.push_back(newClient);
         }
         catch (exception e)
         {
@@ -60,13 +60,13 @@ void EventsTcpServer::Start()
     }
 }
 
-bool EventsTcpServer::SendToAllConnectedClients(string message)
+bool EventsTcpServer::SendToAllConnectedClients(const string& message)
 {
     try
     {
-        //using unique_lock promises that in case of exception the mutex is unlocked:
-        unique_lock<mutex> clientsVectorLock(clientsVectorMutex); //locks the mutex in for loop because it iterates on clientsVector
-        for (auto client = clientsVector.begin(); client != clientsVector.end(); )
+        //using lock_guard promises that in case of exception the mutex is unlocked:
+        lock_guard<mutex> clientsVectorLock(m_clientsVectorMutex); //locks the mutex because the for loop iterates on clientsVector
+        for (auto client = m_clientsVector.begin(); client != m_clientsVector.end(); )
         {
             try
             {
@@ -74,7 +74,7 @@ bool EventsTcpServer::SendToAllConnectedClients(string message)
                 if (bytesSent == 0)
                 { //it means the client had disconnected, remove the client from the clients list
                     LOG_WARNING << "Client: " << (*client).GetPeerName() << " has disconnected, removing from the clients list" << endl;
-                    client = clientsVector.erase(client);
+                    client = m_clientsVector.erase(client);
                 }
                 else
                 {
@@ -84,7 +84,7 @@ bool EventsTcpServer::SendToAllConnectedClients(string message)
             catch (exception e)
             {
                 string peerName = "Unknown client";
-                if (client != clientsVector.end())
+                if (client != m_clientsVector.end())
                 {
                     peerName = (*client).GetPeerName();
                 }
@@ -92,7 +92,6 @@ bool EventsTcpServer::SendToAllConnectedClients(string message)
 
             }
         }
-        clientsVectorLock.unlock(); //unlock the mutex on the for loop
     }
     catch (exception e)
     {
@@ -106,6 +105,8 @@ bool EventsTcpServer::SendToAllConnectedClients(string message)
 void EventsTcpServer::Stop()
 {
     LOG_INFO << "Stopping the events TCP server" << endl;
-    m_pSocket->Shutdown(2); //type 2 -> Acts like the close(), shutting down both input and output
+    m_pSocket->Close(); //type 2 -> Acts like the close(), shutting down both input and output
     m_pSocket.reset();
+
+    m_running = false;
 }
