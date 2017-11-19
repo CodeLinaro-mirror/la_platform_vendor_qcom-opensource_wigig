@@ -45,6 +45,16 @@ public:
     * Function to handle os signals - mostly relevant for linux os.
     */
     void HandleOsSignals();
+
+    /*
+    * OS agnostic sleep function
+    */
+    static void OsSleep(int sleep_period);
+
+    /*
+    * OS agnostic error print function
+    */
+    static void OsError(const char* error_message, ...);
 };
 
 #endif // _OSHANDLER_H_

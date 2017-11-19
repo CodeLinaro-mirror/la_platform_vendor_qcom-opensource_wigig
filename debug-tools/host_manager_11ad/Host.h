@@ -30,7 +30,9 @@
 #ifndef _HOST_H_
 #define _HOST_H_
 
-//#include "Server.h"
+#include <memory>
+#include <future>
+#include "EventsDefinitions.h"
 #include "CommandsTcpServer.h"
 #include "EventsTcpServer.h"
 #include "CommandsHandler.h"
@@ -55,11 +57,10 @@ public:
         return host;
     }
 
-
     /*
      * StratHost starts each one of the servers it holds
      */
-    void StartHost(unsigned int commandsTcpPort, unsigned int eventsTcpPort, unsigned int udpPortIn, unsigned int udpPortOut);
+    void StartHost(unsigned int commandsTcpPort, unsigned int eventsTcpPort, unsigned int udpPortIn, unsigned int udpPortOut, unsigned int httpPort);
 
     /*
      * StopHost stops each one of the servers it holds
@@ -67,16 +68,36 @@ public:
     void StopHost();
 
     HostInfo& GetHostInfo() { return m_hostInfo; }
+    bool GetHostUpdate(HostData& data);
 
     DeviceManager& GetDeviceManager() { return m_deviceManager;  }
 
+    // Push the given event through Events TCP Server
+    void PushEvent(const HostManagerEventBase& event) const;
+
+    // Decide whether to show host_manager menu
+    void SetMenuDisplay(bool menuDisplayOn);
+
+    // delete copy Cnstr and assignment operator
+    // keep public for better error message
+    // no move members will be declared implicitly
+    Host(const Host&) = delete;
+    Host& operator=(const Host&) = delete;
 
 private:
-    shared_ptr<CommandsTcpServer> m_pCommandsTcpServer;
-    shared_ptr<EventsTcpServer> m_pEventsTcpServer;
-    shared_ptr<UdpServer> m_pUdpServer;
+    std::shared_ptr<CommandsTcpServer> m_pCommandsTcpServer;
+    std::shared_ptr<EventsTcpServer> m_pEventsTcpServer;
+    std::shared_ptr<UdpServer> m_pUdpServer;
     HostInfo m_hostInfo;
-    DeviceManager m_deviceManager;
+    std::promise<void> m_eventsTCPServerReadyPromise;    // sync. of device manager with events TCP server creation
+    DeviceManager m_deviceManager;                        // note: it should be defined after the promise passsed to its Cnstr
+    bool m_MenuDisplayOn;
+
+    // define Cnstr to be private, part of Singleton pattern
+    Host();
+
+    // Menu display function
+    void DisplayMenu();
 };
 
 
