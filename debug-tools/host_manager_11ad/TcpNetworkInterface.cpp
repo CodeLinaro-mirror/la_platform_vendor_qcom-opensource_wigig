@@ -27,14 +27,18 @@
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#include "NetworkInterface.h"
+#include "TcpNetworkInterface.h"
 #include "DebugLogger.h"
 
 #include <cerrno>
 #include <string.h>
 #include <stdlib.h>
 
-using namespace NetworkInterfaces;
+#ifndef _WINDOWS
+#include <netinet/tcp.h>
+#endif
+
+using namespace TcpNetworkInterfaces;
 
 // *************************************************************************************************
 
@@ -72,6 +76,7 @@ NetworkInterface::NetworkInterface(int fileDescriptor)
     , m_buffer(NULL)
     , m_bufferSize(0)
 {
+
     UpdatePeerNameInternal();
 }
 
@@ -107,13 +112,19 @@ NetworkInterface NetworkInterface::Accept()
     struct sockaddr_in remoteAddress;
     socklen_t size = sizeof(remoteAddress);
 
+    int optval = 1;
+    int result = setsockopt(m_fileDescriptor, IPPROTO_TCP, TCP_NODELAY, (char*)&optval, sizeof(int));
+    if (result < 0)
+    {
+        LOG_ERROR << "Cannot accept incoming connection: " << strerror(errno) << std::endl;
+        exit(1);
+    }
     int fileDescriptor = accept(m_fileDescriptor, (struct sockaddr*)&remoteAddress, &size);
     if (fileDescriptor <= 0)
     {
         LOG_ERROR << "Cannot accept incoming connection: " << strerror(errno) << std::endl;
         exit(1);
     }
-
     return NetworkInterface(fileDescriptor);
 }
 
@@ -121,7 +132,7 @@ NetworkInterface NetworkInterface::Accept()
 
 bool NetworkInterface::SendString(const std::string& text)
 {
-    LOG_DEBUG << "Sending text: " << PlainStr(text) << std::endl;
+    LOG_VERBOSE << "Sending text: " << PlainStr(text) << std::endl;
     return SendBuffer(text.c_str(), text.size());
 }
 
@@ -179,9 +190,9 @@ const char* NetworkInterface::Receive(int size, int flags)
     if (m_bufferSize <= size + 1)
     {
         m_buffer = (char*)(realloc(m_buffer, sizeof(char) * (size + 1)));
-        if (m_buffer == NULL)
+        if (m_buffer == nullptr)
         {
-            return NULL;
+            return nullptr;
         }
         m_bufferSize = size;
     }
@@ -192,15 +203,14 @@ const char* NetworkInterface::Receive(int size, int flags)
     if (-1 == bytesReceived)
     {
         LOG_ERROR << "Error while receiving from a TCP socket: " << strerror(errno) << std::endl;
-        return NULL;
+        return nullptr;
     }
-	if (0 == bytesReceived)
-	{
-		LOG_INFO << "Connection closed by peer " << m_peerName << std::endl;
-		return NULL;
-	}
+    if (0 == bytesReceived)
+    {
+        LOG_INFO << "Connection closed by peer " << m_peerName << std::endl;
+        return nullptr;
+    }
     m_buffer[bytesReceived] = '\0';
-
     return m_buffer;
 }
 
@@ -211,11 +221,26 @@ const char* NetworkInterface::BinaryReceive(int size, int flags)
     if (m_bufferSize <= size)
     {
         m_buffer = (char*)(realloc(m_buffer, sizeof(char) * size));
+        if (m_buffer == nullptr)
+        {
+            return nullptr;
+        }
         m_bufferSize = size;
     }
 
+    memset(m_buffer, 0, m_bufferSize);
+
     int bytesReceived = recv(m_fileDescriptor, m_buffer, size, flags);
-    m_buffer[bytesReceived] = '\0';
+    if (-1 == bytesReceived)
+    {
+        LOG_ERROR << "Error while receiving from a TCP socket: " << strerror(errno) << std::endl;
+        return nullptr;
+    }
+    if (0 == bytesReceived)
+    {
+        LOG_INFO << "Connection closed by peer " << m_peerName << std::endl;
+        return nullptr;
+    }
 
     return m_buffer;
 }
@@ -228,8 +253,10 @@ void NetworkInterface::Close()
 #ifdef _WINDOWS
     WSACleanup();
     closesocket(m_fileDescriptor);
-#else
+#elif __linux
     close(m_fileDescriptor);
+#else
+    shutdown(m_fileDescriptor, SHUT_RDWR);
 #endif
 }
 
